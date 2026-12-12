@@ -1,0 +1,13 @@
+ward_id,ward_name,department,ward_type,bed_count
+W01,Acute Medical Unit,General Medicine,Acute,32
+W02,Medical Ward A,General Medicine,General,30
+W03,Medical Ward B,General Medicine,General,28
+W04,Cardiology Ward,Cardiology,Specialty,24
+W05,Coronary Care Unit,Cardiology,Critical Care,10
+W06,Surgical Ward A,General Surgery,General,30
+W07,Orthopaedic Ward,Orthopaedics,Specialty,28
+W08,Intensive Care Unit,Critical Care,Critical Care,14
+W09,Paediatric Ward,Paediatrics,Specialty,22
+W10,Maternity Ward,Obstetrics,Specialty,26
+W11,Respiratory Ward,Respiratory,Specialty,24
+W12,Elderly Care Ward,Geriatrics,General,30

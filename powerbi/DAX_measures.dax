@@ -1,0 +1,139 @@
+// =====================================================================================
+// Hospital Admissions & Bed Occupancy - DAX measures
+// Tables: fact_admissions, fact_daily_ward_census, dim_wards, dim_patients, dim_date (see data_model.md)
+// All "%" measures return 0-100 values (same scale as Python / SQL). Rounded to 2 dp like Python/SQL.
+// Discharge-based KPIs use the INACTIVE relationship fact_admissions[discharge_date] -> dim_date so that
+// monthly trends are by discharge month, exactly as in kpis.monthly_kpis() and v_kpi_monthly.
+// NOT yet executed in Power BI Desktop - verify against "Expected values" in dashboard_spec.md after import.
+// =====================================================================================
+
+// ---------- Display folder: Parameters ----------
+Target Occupancy % = 85
+Overcapacity Threshold % = 95
+Long Stay Days = 21
+
+// ---------- Display folder: Volume ----------
+Total Admissions = COUNTROWS ( fact_admissions )
+
+Total Discharges =
+CALCULATE (
+    COUNTROWS ( fact_admissions ),
+    fact_admissions[is_discharged] = 1,
+    USERELATIONSHIP ( fact_admissions[discharge_date], dim_date[calendar_date] )
+)
+
+Emergency Admission % =
+ROUND ( DIVIDE ( SUM ( fact_admissions[is_emergency] ), [Total Admissions] ) * 100, 2 )
+
+// ---------- Display folder: Length of stay ----------
+ALOS Days =
+ROUND (
+    CALCULATE (
+        AVERAGE ( fact_admissions[los_days] ),
+        fact_admissions[is_discharged] = 1,
+        USERELATIONSHIP ( fact_admissions[discharge_date], dim_date[calendar_date] )
+    ),
+    2
+)
+
+Long Stay % =
+ROUND (
+    DIVIDE (
+        CALCULATE ( SUM ( fact_admissions[is_long_stay] ), fact_admissions[is_discharged] = 1,
+                    USERELATIONSHIP ( fact_admissions[discharge_date], dim_date[calendar_date] ) ),
+        [Total Discharges]
+    ) * 100, 2 )
+
+Day Case % =
+ROUND (
+    DIVIDE (
+        CALCULATE ( SUM ( fact_admissions[is_day_case] ), fact_admissions[is_discharged] = 1,
+                    USERELATIONSHIP ( fact_admissions[discharge_date], dim_date[calendar_date] ) ),
+        [Total Discharges]
+    ) * 100, 2 )
+
+Weekend Discharge % =
+ROUND (
+    DIVIDE (
+        CALCULATE ( SUM ( fact_admissions[is_weekend_discharge] ), fact_admissions[is_discharged] = 1,
+                    USERELATIONSHIP ( fact_admissions[discharge_date], dim_date[calendar_date] ) ),
+        [Total Discharges]
+    ) * 100, 2 )
+
+// ---------- Display folder: Capacity ----------
+Total Beds = SUM ( dim_wards[bed_count] )
+
+Occupied Bed Days = SUM ( fact_daily_ward_census[occupied_beds] )
+
+Available Bed Days = SUM ( fact_daily_ward_census[bed_count] )
+
+Bed Occupancy % = ROUND ( DIVIDE ( [Occupied Bed Days], [Available Bed Days] ) * 100, 2 )
+
+Avg Daily Census =
+ROUND ( DIVIDE ( [Occupied Bed Days], DISTINCTCOUNT ( fact_daily_ward_census[census_date] ) ), 2 )
+
+Bed Turnover Rate = ROUND ( DIVIDE ( [Total Discharges], [Total Beds] ), 2 )
+
+Daily Occupancy Ratio = DIVIDE ( [Occupied Bed Days], [Available Bed Days] )
+
+Peak Occupancy % =
+ROUND ( MAXX ( VALUES ( dim_date[calendar_date] ), [Daily Occupancy Ratio] ) * 100, 2 )
+
+Overcapacity Days =
+COUNTROWS (
+    FILTER ( VALUES ( dim_date[calendar_date] ), [Daily Occupancy Ratio] > [Overcapacity Threshold %] / 100 )
+)
+
+Occupancy Gap to Target (pp) = [Bed Occupancy %] - [Target Occupancy %]
+
+Occupancy Status =
+SWITCH ( TRUE (),
+    [Bed Occupancy %] > [Overcapacity Threshold %], "Over capacity",
+    [Bed Occupancy %] > [Target Occupancy %], "Above target",
+    "Within target" )
+
+// ---------- Display folder: Quality & outcomes ----------
+Readmission 30d % =
+ROUND (
+    DIVIDE (
+        CALCULATE ( SUM ( fact_admissions[is_readmitted_30d] ),
+                    USERELATIONSHIP ( fact_admissions[discharge_date], dim_date[calendar_date] ) ),
+        CALCULATE ( SUM ( fact_admissions[is_readmit_eligible_index] ),
+                    USERELATIONSHIP ( fact_admissions[discharge_date], dim_date[calendar_date] ) )
+    ) * 100, 2 )
+
+Mortality % =
+ROUND (
+    DIVIDE (
+        CALCULATE ( SUM ( fact_admissions[is_deceased] ), fact_admissions[is_discharged] = 1,
+                    USERELATIONSHIP ( fact_admissions[discharge_date], dim_date[calendar_date] ) ),
+        [Total Discharges]
+    ) * 100, 2 )
+
+Avg ER Wait Hours = ROUND ( AVERAGE ( fact_admissions[er_wait_hours] ), 2 )
+
+// ---------- Display folder: Financial ----------
+Total Charges = ROUND ( SUM ( fact_admissions[total_charges] ), 2 )
+
+Avg Charge per Admission = ROUND ( AVERAGE ( fact_admissions[total_charges] ), 2 )
+
+// ---------- Display folder: Time intelligence ----------
+Admissions PY = CALCULATE ( [Total Admissions], SAMEPERIODLASTYEAR ( dim_date[calendar_date] ) )
+
+Admissions YoY % = ROUND ( DIVIDE ( [Total Admissions] - [Admissions PY], [Admissions PY] ) * 100, 2 )
+
+Admissions MoM % =
+VAR prev = CALCULATE ( [Total Admissions], DATEADD ( dim_date[calendar_date], -1, MONTH ) )
+RETURN ROUND ( DIVIDE ( [Total Admissions] - prev, prev ) * 100, 2 )
+
+Occupancy 7d Avg % =
+ROUND (
+    AVERAGEX (
+        DATESINPERIOD ( dim_date[calendar_date], MAX ( dim_date[calendar_date] ), -7, DAY ),
+        [Daily Occupancy Ratio]
+    ) * 100, 2 )
+
+// ---------- Display folder: Titles ----------
+Dashboard Subtitle =
+"Period: " & FORMAT ( MIN ( dim_date[calendar_date] ), "dd mmm yyyy" ) & " - " &
+FORMAT ( MAX ( dim_date[calendar_date] ), "dd mmm yyyy" ) & "  |  Beds: " & FORMAT ( [Total Beds], "#,0" )

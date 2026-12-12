@@ -1,0 +1,16 @@
+check,value
+patients_raw_rows,16040
+patients_duplicates_removed,40
+patients_invalid_dob_nulled,12
+patients_missing_city_filled,25
+admissions_raw_rows,39636
+admissions_duplicates_removed,392
+admissions_unparseable_admit_dt_removed,0
+admissions_unmapped_type_removed,0
+admissions_discharge_before_admit_removed,78
+admissions_missing_ward_removed,156
+admissions_orphan_patient_removed,39
+admissions_negative_charges_nulled,117
+admissions_missing_charges,196
+admissions_overlapping_stays_flagged,720
+admissions_clean_rows,38971
